@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전자책 발행 마스터클래스 — 강의 노트</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;500;600;700&family=Pretendard:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#181322;
+    --ink-2:#1f1830;
+    --ink-3:#261d3b;
+    --ivory:#f3eefb;
+    --ivory-dim:#c9c0dd;
+    --gold:#a97ee0;
+    --gold-soft:rgba(169,126,224,0.35);
+    --muted:#8d84a3;
+    --line:rgba(169,126,224,0.2);
+    --serif:'Noto Serif KR', serif;
+    --sans:'Pretendard', -apple-system, sans-serif;
+    --mono:'JetBrains Mono', monospace;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{scroll-behavior:smooth;}
+  body{
+    background:var(--ink);
+    color:var(--ivory);
+    font-family:var(--sans);
+    line-height:1.7;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--gold-soft); color:var(--ivory);}
+
+  /* ---------- Hero ---------- */
+  .hero{
+    position:relative;
+    min-height:92vh;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding:8vh 8vw 6vh;
+    overflow:hidden;
+    border-bottom:1px solid var(--line);
+  }
+  .hero::before{
+    content:"";
+    position:absolute;
+    inset:0;
+    background:
+      radial-gradient(ellipse 60% 50% at 80% 0%, rgba(169,126,224,0.14), transparent 60%),
+      repeating-linear-gradient(180deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+    pointer-events:none;
+  }
+  .hero-eyebrow{
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:0.25em;
+    color:var(--gold);
+    text-transform:uppercase;
+    margin-bottom:24px;
+    opacity:0;
+    animation:fadeUp 0.8s ease forwards 0.1s;
+  }
+  .hero h1{
+    font-family:var(--serif);
+    font-weight:700;
+    font-size:clamp(1.4rem, 7.5vw, 4.6rem);
+    line-height:1.18;
+    letter-spacing:-0.01em;
+    white-space:nowrap;
+    opacity:0;
+    animation:fadeUp 0.9s ease forwards 0.25s;
+  }
+  .hero h1 em{
+    font-style:normal;
+    color:var(--gold);
+  }
+  .hero p{
+    margin-top:28px;
+    max-width:52ch;
+    font-size:1.05rem;
+    color:var(--ivory-dim);
+    opacity:0;
+    animation:fadeUp 0.9s ease forwards 0.4s;
+  }
+  .hero-meta{
+    margin-top:52px;
+    display:flex;
+    gap:48px;
+    flex-wrap:wrap;
+    opacity:0;
+    animation:fadeUp 0.9s ease forwards 0.55s;
+  }
+  .hero-meta div{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--muted);
+  }
+  .hero-meta strong{
+    display:block;
+    font-family:var(--serif);
+    font-size:1.6rem;
+    color:var(--ivory);
+    font-weight:600;
+    margin-bottom:4px;
+  }
+  @keyframes fadeUp{
+    from{opacity:0; transform:translateY(16px);}
+    to{opacity:1; transform:translateY(0);}
+  }
+
+  /* ---------- Spine progress (signature element) ---------- */
+  .spine{
+    position:fixed;
+    left:28px;
+    top:50%;
+    transform:translateY(-50%);
+    z-index:50;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:0;
+  }
+  .spine::before{
+    content:"";
+    position:absolute;
+    top:0; bottom:0; left:50%;
+    width:1px;
+    background:var(--line);
+    transform:translateX(-50%);
+    z-index:0;
+  }
+  .spine-dot{
+    position:relative;
+    z-index:1;
+    width:22px;
+    height:22px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    margin:2px 0;
+    cursor:pointer;
+    background:var(--ink);
+  }
+  .spine-dot::after{
+    content:"";
+    width:6px; height:6px;
+    border-radius:50%;
+    background:var(--muted);
+    transition:all 0.35s ease;
+  }
+  .spine-dot.active::after{
+    background:var(--gold);
+    width:9px; height:9px;
+    box-shadow:0 0 10px var(--gold-soft);
+  }
+  .spine-label{
+    position:absolute;
+    left:32px;
+    top:50%;
+    transform:translateY(-50%);
+    font-family:var(--mono);
+    font-size:10px;
+    color:var(--ink);
+    background:var(--gold);
+    padding:3px 8px;
+    border-radius:2px;
+    white-space:nowrap;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 0.2s ease;
+  }
+  .spine-dot:hover .spine-label{opacity:1;}
+  @media (max-width:900px){ .spine{display:none;} }
+
+  /* ---------- Chapters ---------- */
+  .chapters{
+    padding:4vh 8vw 10vh;
+    max-width:1180px;
+    margin:0 auto;
+  }
+  .chapter{
+    display:grid;
+    grid-template-columns:110px 1fr;
+    gap:44px;
+    padding:80px 0;
+    border-bottom:1px solid var(--line);
+    opacity:0;
+    transform:translateY(24px);
+    transition:opacity 0.7s ease, transform 0.7s ease;
+  }
+  .chapter.in-view{opacity:1; transform:translateY(0);}
+  .chapter:last-child{border-bottom:none;}
+  .chapter-num{
+    font-family:var(--serif);
+    font-size:3.4rem;
+    font-weight:600;
+    color:transparent;
+    -webkit-text-stroke:1px var(--gold);
+    line-height:1;
+    padding-top:6px;
+  }
+  .chapter-body{min-width:0;}
+  .chapter-tag{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.2em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:10px;
+  }
+  .chapter-title{
+    font-family:var(--serif);
+    font-weight:600;
+    font-size:1.7rem;
+    color:var(--ivory);
+    outline:none;
+    border-bottom:1px dashed transparent;
+    transition:border-color 0.2s ease;
+  }
+  .chapter-title:hover, .chapter-title:focus{
+    border-color:var(--gold-soft);
+  }
+  .chapter-desc{
+    margin-top:10px;
+    color:var(--ivory-dim);
+    font-size:0.96rem;
+    max-width:60ch;
+    outline:none;
+    border-bottom:1px dashed transparent;
+  }
+  .chapter-desc:hover, .chapter-desc:focus{border-color:var(--gold-soft);}
+
+  /* image slot */
+  .img-slot{
+    margin-top:28px;
+    position:relative;
+    aspect-ratio:16/9;
+    width:100%;
+    max-height:640px;
+    border-radius:6px;
+    overflow:hidden;
+    background:var(--ink-3);
+    border:1px solid var(--line);
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .img-slot img{
+    width:100%; height:100%;
+    object-fit:cover;
+    display:block;
+  }
+  .img-slot .placeholder{
+    text-align:center;
+    color:var(--muted);
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:0.08em;
+  }
+  .img-slot .placeholder svg{
+    width:34px; height:34px;
+    margin-bottom:10px;
+    stroke:var(--muted);
+    opacity:0.8;
+  }
+  .img-slot .overlay{
+    position:absolute;
+    inset:0;
+    background:linear-gradient(180deg, transparent 55%, rgba(0,0,0,0.55));
+    display:flex;
+    align-items:flex-end;
+    justify-content:flex-end;
+    padding:12px;
+    opacity:0;
+    transition:opacity 0.2s ease;
+  }
+  .img-slot:hover .overlay{opacity:1;}
+  body:not(.admin-mode) .img-slot{cursor:default;}
+  body:not(.admin-mode) .img-slot .overlay{display:none;}
+  .overlay span{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--ivory);
+    background:rgba(20,22,31,0.75);
+    border:1px solid var(--gold-soft);
+    padding:5px 10px;
+    border-radius:20px;
+  }
+  .img-slot input[type=file]{display:none;}
+
+  /* prompt card */
+  .prompt-card{
+    margin-top:22px;
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-left:2px solid var(--gold);
+    border-radius:4px;
+    padding:18px 20px;
+  }
+  .prompt-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:10px;
+  }
+  .prompt-head span{
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--gold);
+  }
+  .save-state{
+    font-family:var(--mono);
+    font-size:10px;
+    color:var(--muted);
+    opacity:0;
+    transition:opacity 0.3s ease;
+  }
+  .save-state.show{opacity:1;}
+  .prompt-text{
+    width:100%;
+    min-height:84px;
+    resize:vertical;
+    background:transparent;
+    border:none;
+    outline:none;
+    color:var(--ivory-dim);
+    font-family:var(--mono);
+    font-size:13px;
+    line-height:1.65;
+  }
+  .prompt-text::placeholder{color:var(--muted);}
+
+  /* ---------- Footer / toolbar ---------- */
+  .toolbar{
+    position:fixed;
+    bottom:24px; right:24px;
+    z-index:60;
+    display:none;
+    gap:10px;
+  }
+  body.admin-mode .toolbar{display:flex;}
+  .toolbar button{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.05em;
+    color:var(--ivory-dim);
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    padding:10px 14px;
+    border-radius:20px;
+    cursor:pointer;
+    transition:all 0.2s ease;
+  }
+  .toolbar button:hover{
+    border-color:var(--gold);
+    color:var(--gold);
+  }
+  input[type=file]#import-input{display:none;}
+
+  footer{
+    text-align:center;
+    padding:60px 8vw 80px;
+    color:var(--muted);
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.08em;
+    border-top:1px solid var(--line);
+  }
+
+  @media (max-width:720px){
+    .chapter{grid-template-columns:1fr; gap:14px; padding:56px 0;}
+    .chapter-num{font-size:2.2rem;}
+    .hero{padding:10vh 6vw 6vh;}
+    .toolbar{bottom:16px; right:16px;}
+    .toolbar button{padding:9px 12px; font-size:10px;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; transition-duration:0.01ms !important;}
+  }
+
+  /* ---------- Admin ---------- */
+  .admin-btn{
+    position:fixed;
+    top:20px; left:20px;
+    z-index:70;
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.1em;
+    color:var(--muted);
+    background:transparent;
+    border:1px solid var(--line);
+    padding:7px 12px;
+    border-radius:20px;
+    cursor:pointer;
+    opacity:0.55;
+    transition:all 0.2s ease;
+  }
+  .admin-btn:hover{opacity:1; color:var(--gold); border-color:var(--gold);}
+  .admin-btn.on{opacity:1; color:var(--gold); border-color:var(--gold); background:var(--gold-soft);}
+
+  .modal-backdrop{
+    position:fixed; inset:0;
+    background:rgba(10,7,16,0.72);
+    backdrop-filter:blur(3px);
+    z-index:100;
+    display:none;
+    align-items:center;
+    justify-content:center;
+  }
+  .modal-backdrop.show{display:flex;}
+  .modal-box{
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:32px 30px;
+    width:min(320px, 88vw);
+    text-align:center;
+  }
+  .modal-box h3{
+    font-family:var(--serif);
+    font-size:1.1rem;
+    margin-bottom:16px;
+    color:var(--ivory);
+  }
+  .modal-box input{
+    width:100%;
+    background:var(--ink-3);
+    border:1px solid var(--line);
+    border-radius:5px;
+    padding:11px 12px;
+    color:var(--ivory);
+    font-family:var(--mono);
+    font-size:13px;
+    outline:none;
+    margin-bottom:14px;
+  }
+  .modal-box input:focus{border-color:var(--gold);}
+  .modal-actions{display:flex; gap:8px;}
+  .modal-actions button{
+    flex:1;
+    font-family:var(--mono);
+    font-size:11px;
+    padding:10px;
+    border-radius:5px;
+    cursor:pointer;
+    border:1px solid var(--line);
+    background:transparent;
+    color:var(--ivory-dim);
+  }
+  .modal-actions button.primary{
+    background:var(--gold);
+    color:var(--ink);
+    border-color:var(--gold);
+    font-weight:600;
+  }
+  .modal-error{
+    font-family:var(--mono);
+    font-size:11px;
+    color:#e08a8a;
+    min-height:16px;
+    margin-top:-4px;
+    margin-bottom:10px;
+  }
+
+  /* ---------- YouTube CTA ---------- */
+  .yt-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    margin-top:36px;
+    padding:13px 22px;
+    border:1px solid var(--gold);
+    border-radius:30px;
+    color:var(--gold);
+    text-decoration:none;
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:0.04em;
+    width:fit-content;
+    opacity:0;
+    animation:fadeUp 0.9s ease forwards 0.68s;
+    transition:all 0.2s ease;
+  }
+  .yt-btn:hover{background:var(--gold); color:var(--ink);}
+  .yt-btn svg{width:16px; height:16px; fill:currentColor;}
+  .yt-row{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-top:36px;
+    flex-wrap:wrap;
+  }
+  .yt-row .yt-btn{margin-top:0; animation:none; opacity:1;}
+
+  .yt-editor{
+    display:none;
+    align-items:center;
+    gap:8px;
+    margin-top:16px;
+    background:var(--ink-2);
+    border:1px solid var(--line);
+    border-radius:30px;
+    padding:6px 6px 6px 18px;
+    width:100%;
+    max-width:520px;
+  }
+  body.admin-mode .yt-editor{display:flex;}
+  .yt-editor input{
+    flex:1;
+    min-width:0;
+    background:transparent;
+    border:none;
+    outline:none;
+    color:var(--ivory);
+    font-family:var(--mono);
+    font-size:12px;
+  }
+  .yt-editor input::placeholder{color:var(--muted);}
+  .yt-editor button{
+    flex-shrink:0;
+    font-family:var(--mono);
+    font-size:11px;
+    font-weight:600;
+    padding:9px 16px;
+    border-radius:20px;
+    border:none;
+    background:var(--gold);
+    color:var(--ink);
+    cursor:pointer;
+  }
+  .yt-editor button:hover{opacity:0.85;}
+
+  /* ---------- Toast ---------- */
+  .toast{
+    position:fixed;
+    bottom:24px;
+    left:50%;
+    transform:translateX(-50%) translateY(20px);
+    z-index:200;
+    background:var(--ink-2);
+    border:1px solid var(--gold);
+    color:var(--ivory);
+    font-family:var(--mono);
+    font-size:12px;
+    padding:12px 20px;
+    border-radius:30px;
+    opacity:0;
+    pointer-events:none;
+    transition:all 0.3s ease;
+  }
+  .toast.error{border-color:#d98a8a;}
+  .toast.show{
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+
+  <button class="admin-btn" id="admin-btn">관리자</button>
+
+  <div class="modal-backdrop" id="admin-modal">
+    <div class="modal-box">
+      <h3>관리자 로그인</h3>
+      <input type="password" id="admin-pw" placeholder="비밀번호" autocomplete="off">
+      <div class="modal-error" id="admin-error"></div>
+      <div class="modal-actions">
+        <button id="admin-cancel">취소</button>
+        <button class="primary" id="admin-confirm">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="confirm-modal">
+    <div class="modal-box">
+      <h3 id="confirm-message">진행할까요?</h3>
+      <div class="modal-actions">
+        <button id="confirm-cancel">취소</button>
+        <button class="primary" id="confirm-ok">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="spine" id="spine"></div>
+
+  <section class="hero">
+    <div class="hero-eyebrow">Lecture Notes · 전자책 발행</div>
+    <h1>전자책, <em>발행 가이드</em></h1>
+    <p>전자책 발행 클래스에서 다룬 핵심 과정을 한 페이지로 정리했습니다.</p>
+    <div class="yt-row">
+      <a class="yt-btn" id="yt-link" href="#" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="M23 7.2s-.23-1.62-.94-2.34c-.9-.94-1.9-.94-2.36-1C16.4 3.6 12 3.6 12 3.6h-.01s-4.4 0-7.69.26c-.46.06-1.46.06-2.36 1C1.23 5.58 1 7.2 1 7.2S.76 9.1.76 11v1.8c0 1.9.24 3.8.24 3.8s.23 1.62.94 2.34c.9.94 2.08.9 2.6 1C6.4 20.2 12 20.24 12 20.24s4.4-.01 7.7-.27c.46-.06 1.46-.06 2.36-1 .71-.72.94-2.34.94-2.34s.24-1.9.24-3.8V11c0-1.9-.24-3.8-.24-3.8zM9.75 14.85V8.75l5.75 3.05-5.75 3.05z"/></svg>
+        전자책 발행 마스터클래스 영상 보러가기
+      </a>
+    </div>
+    <div class="yt-editor" id="yt-editor">
+      <input type="text" id="yt-url-input" placeholder="유튜브 영상 URL을 붙여넣으세요 (예: https://youtu.be/...)">
+      <button id="yt-save-btn">저장</button>
+    </div>
+  </section>
+
+  <main class="chapters" id="chapters"></main>
+
+  <footer>전자책 발행 마스터클래스</footer>
+
+  <div class="toolbar">
+    <button id="export-btn">내보내기</button>
+    <button id="import-btn">가져오기</button>
+    <input type="file" id="import-input" accept="application/json">
+    <button id="reset-btn">초기화</button>
+  </div>
+
+<script>
+const CHAPTERS = [
+  { tag:'Chapter 01', title:'주제 기획 — 무엇을 쓸 것인가', desc:'타깃 독자와 문제의식을 정의하고, 시장에서 살아남을 컨셉을 좁혀가는 단계입니다.' },
+  { tag:'Chapter 02', title:'목차 설계와 원고 구조 잡기', desc:'전체 흐름을 목차로 먼저 설계하고, 각 챕터가 하나의 메시지를 갖도록 구성합니다.' },
+  { tag:'Chapter 03', title:'초고 작성 — 분량보다 흐름', desc:'완벽한 문장보다 끝까지 써내려가는 것에 집중해, 초고의 뼈대를 완성합니다.' },
+  { tag:'Chapter 04', title:'표지 디자인 기획', desc:'서점 썸네일 크기에서도 눈에 띄는 제목 타이포와 색감, 컨셉을 잡습니다.' },
+  { tag:'Chapter 05', title:'편집과 교정 · 교열', desc:'오탈자 교정을 넘어, 문장의 리듬과 전달력을 다듬는 퇴고 과정입니다.' },
+  { tag:'Chapter 06', title:'전자책 포맷 변환 (EPUB/PDF)', desc:'기기별 호환성을 고려해 EPUB과 고정형 PDF 중 적합한 포맷을 선택하고 변환합니다.' },
+  { tag:'Chapter 07', title:'ISBN 발급과 저작권 등록', desc:'정식 출간을 위한 ISBN 신청 절차와 저작권 보호를 위한 등록 방법을 안내합니다.' },
+  { tag:'Chapter 08', title:'유통 플랫폼 등록 (교보/리디/부크크 등)', desc:'각 플랫폼별 정산 구조와 노출 방식의 차이를 비교해 유통 채널을 선정합니다.' },
+];
+
+// 유튜브 링크 — 기본값 (관리자 모드에서 수정 가능, 수정한 값은 저장되어 우선 적용됩니다)
+const YOUTUBE_URL = "";
+
+const STORAGE_KEY = 'ebook_class_notes_v1';
+
+// ---- Toast & confirm helpers (avoid native alert/confirm/prompt, which some embedded browsers block) ----
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(message, isError){
+  toastEl.textContent = message;
+  toastEl.classList.toggle('error', !!isError);
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+}
+
+const confirmModal = document.getElementById('confirm-modal');
+const confirmMessage = document.getElementById('confirm-message');
+const confirmOk = document.getElementById('confirm-ok');
+const confirmCancel = document.getElementById('confirm-cancel');
+let confirmResolver = null;
+function showConfirm(message){
+  confirmMessage.textContent = message;
+  confirmModal.classList.add('show');
+  return new Promise((resolve) => { confirmResolver = resolve; });
+}
+confirmOk.addEventListener('click', () => {
+  confirmModal.classList.remove('show');
+  if(confirmResolver) confirmResolver(true);
+});
+confirmCancel.addEventListener('click', () => {
+  confirmModal.classList.remove('show');
+  if(confirmResolver) confirmResolver(false);
+});
+const ADMIN_PASSWORD = '22cc66';
+const ADMIN_SESSION_KEY = 'ebook_class_admin';
+let isAdmin = localStorage.getItem(ADMIN_SESSION_KEY) === '1';
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  }catch(e){ return {}; }
+}
+function saveState(state){
+  try{
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }catch(err){
+    console.error('saveState failed', err);
+    showToast('저장 공간이 가득 차서 저장하지 못했습니다.', true);
+  }
+}
+let state = loadState();
+
+// ---- Image storage via IndexedDB ----
+// localStorage has a small quota (a few MB total), so once a handful of photos
+// accumulate, further saves silently fail. Photos are stored in IndexedDB instead,
+// which has a far larger quota; only the small text state stays in localStorage.
+const IDB_NAME = 'ebook_class_images_db';
+const IDB_STORE = 'images';
+let idbPromise = null;
+function openImageDB(){
+  if(idbPromise) return idbPromise;
+  idbPromise = new Promise((resolve, reject) => {
+    if(!window.indexedDB){ reject(new Error('IndexedDB not supported')); return; }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if(!req.result.objectStoreNames.contains(IDB_STORE)){
+        req.result.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return idbPromise;
+}
+async function setStoredImage(id, dataUrl){
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(dataUrl, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getStoredImage(id){
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(id);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function deleteStoredImage(id){
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getAllStoredImages(){
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const store = tx.objectStore(IDB_STORE);
+    const result = {};
+    const req = store.openCursor();
+    req.onsuccess = (e) => {
+      const cursor = e.target.result;
+      if(cursor){
+        result[cursor.key] = cursor.value;
+        cursor.continue();
+      }else{
+        resolve(result);
+      }
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+async function clearAllStoredImages(){
+  const db = await openImageDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+const chaptersEl = document.getElementById('chapters');
+const spineEl = document.getElementById('spine');
+
+CHAPTERS.forEach((ch, i) => {
+  const id = 'ch' + (i+1);
+  const savedTitle = state[id]?.title ?? ch.title;
+  const savedDesc = state[id]?.desc ?? ch.desc;
+  const savedImg = state[id]?.img ?? null;
+  const savedRatio = state[id]?.imgRatio ?? null;
+  const savedPrompt = state[id]?.prompt ?? '';
+
+  const section = document.createElement('section');
+  section.className = 'chapter';
+  section.id = id;
+  section.innerHTML = `
+    <div class="chapter-num">${String(i+1).padStart(2,'0')}</div>
+    <div class="chapter-body">
+      <div class="chapter-tag">${ch.tag}</div>
+      <h2 class="chapter-title" contenteditable="false" spellcheck="false">${savedTitle}</h2>
+      <p class="chapter-desc" contenteditable="false" spellcheck="false">${savedDesc}</p>
+
+      <label class="img-slot" title="클릭해서 이미지 교체" ${savedRatio ? `style="aspect-ratio:${savedRatio};"` : ''}>
+        ${savedImg
+          ? `<img src="${savedImg}" alt="${savedTitle}">`
+          : `<div class="placeholder">
+               <svg viewBox="0 0 24 24" fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+               <div class="placeholder-label">이미지를 불러오려면 관리자 모드로 접속하세요</div>
+             </div>`
+        }
+        <div class="overlay"><span>이미지 불러오기</span></div>
+        <input type="file" accept="image/*" class="img-input">
+      </label>
+
+      <div class="prompt-card">
+        <div class="prompt-head">
+          <span>Prompt</span>
+          <span class="save-state">저장됨</span>
+        </div>
+        <textarea class="prompt-text" placeholder="이 장에서 사용한 프롬프트를 적어두세요..." readonly>${savedPrompt}</textarea>
+      </div>
+    </div>
+  `;
+  chaptersEl.appendChild(section);
+
+  // Load the image asynchronously from IndexedDB (or migrate a legacy
+  // localStorage-stored image the first time this page loads after the update).
+  (async () => {
+    const slot = section.querySelector('.img-slot');
+    try{
+      if(savedImg){
+        await setStoredImage(id, savedImg);
+        if(state[id]) delete state[id].img;
+        saveState(state);
+      }else{
+        const img = await getStoredImage(id);
+        if(img){
+          const titleText = section.querySelector('.chapter-title').innerText;
+          slot.innerHTML = `<img src="${img}" alt="${titleText}">
+            <div class="overlay"><span>이미지 불러오기</span></div>
+            <input type="file" accept="image/*" class="img-input">`;
+        }
+      }
+    }catch(err){
+      console.error('image load failed for', id, err);
+    }
+  })();
+
+  // spine dot
+  const dot = document.createElement('div');
+  dot.className = 'spine-dot';
+  dot.dataset.target = id;
+  dot.innerHTML = `<span class="spine-label">${ch.tag}</span>`;
+  dot.addEventListener('click', () => {
+    document.getElementById(id).scrollIntoView({behavior:'smooth', block:'center'});
+  });
+  spineEl.appendChild(dot);
+
+  // --- state helpers ---
+  function ensure(){
+    if(!state[id]) state[id] = {};
+    return state[id];
+  }
+
+  const titleEl = section.querySelector('.chapter-title');
+  const descEl = section.querySelector('.chapter-desc');
+  const promptEl = section.querySelector('.prompt-text');
+  const saveIndicator = section.querySelector('.save-state');
+
+  function flashSaved(){
+    saveIndicator.classList.add('show');
+    clearTimeout(flashSaved._t);
+    flashSaved._t = setTimeout(()=> saveIndicator.classList.remove('show'), 1200);
+  }
+
+  titleEl.addEventListener('input', () => {
+    ensure().title = titleEl.innerText;
+    saveState(state);
+  });
+  descEl.addEventListener('input', () => {
+    ensure().desc = descEl.innerText;
+    saveState(state);
+  });
+  promptEl.addEventListener('input', () => {
+    ensure().prompt = promptEl.value;
+    saveState(state);
+    flashSaved();
+  });
+
+  const imgSlot = section.querySelector('.img-slot');
+  imgSlot.addEventListener('click', (e) => {
+    if(!isAdmin){
+      e.preventDefault();
+    }
+  });
+});
+
+// re-bind image input after replace (delegate at container level instead, simpler & robust)
+chaptersEl.addEventListener('change', (e) => {
+  if(!e.target.classList.contains('img-input')) return;
+  if(!isAdmin){ e.target.value = ''; return; }
+  const slot = e.target.closest('.img-slot');
+  const section = e.target.closest('.chapter');
+  const id = section.id;
+  const file = e.target.files[0];
+  if(!file) return;
+  if(!file.type.startsWith('image/')){
+    showToast('이미지 파일만 업로드할 수 있습니다.', true);
+    return;
+  }
+  const reader = new FileReader();
+  reader.onerror = () => showToast('이미지를 읽는 중 오류가 발생했습니다.', true);
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onerror = () => showToast('이미지를 불러오지 못했습니다.', true);
+    img.onload = async () => {
+      try{
+        const canvas = document.createElement('canvas');
+        const maxW = 1600;
+        const scale = Math.min(1, maxW / img.width);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.85);
+        const ratio = `${canvas.width} / ${canvas.height}`;
+
+        await setStoredImage(id, compressed);
+
+        if(!state[id]) state[id] = {};
+        delete state[id].img; // legacy field, images now live in IndexedDB
+        state[id].imgRatio = ratio;
+        saveState(state);
+
+        slot.style.aspectRatio = ratio;
+        const titleText = section.querySelector('.chapter-title').innerText;
+        slot.innerHTML = `<img src="${compressed}" alt="${titleText}">
+          <div class="overlay"><span>이미지 불러오기</span></div>
+          <input type="file" accept="image/*" class="img-input">`;
+        showToast('이미지가 딱 맞게 저장되었습니다.');
+      }catch(err){
+        console.error('image save failed', err);
+        showToast('이미지 저장에 실패했습니다. (' + (err && err.message ? err.message : '알 수 없는 오류') + ')', true);
+      }
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+// scroll spy
+try{
+  const chapterSections = document.querySelectorAll('.chapter');
+  const dots = document.querySelectorAll('.spine-dot');
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      const dot = document.querySelector(`.spine-dot[data-target="${entry.target.id}"]`);
+      if(entry.isIntersecting){
+        entry.target.classList.add('in-view');
+        if(entry.intersectionRatio > 0.4){
+          dots.forEach(d => d.classList.remove('active'));
+          dot?.classList.add('active');
+        }
+      }
+    });
+  }, { threshold:[0.1, 0.4, 0.6] });
+  chapterSections.forEach(s => io.observe(s));
+}catch(err){ console.error('scroll spy init failed', err); }
+
+// toolbar: export / import / reset
+try{
+  document.getElementById('export-btn').addEventListener('click', async () => {
+    try{
+      const images = await getAllStoredImages();
+      const backup = { state, images };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ebook-class-notes-backup.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('백업 파일을 내려받았습니다.');
+    }catch(err){
+      console.error('export failed', err);
+      showToast('내보내기에 실패했습니다.', true);
+    }
+  });
+
+  document.getElementById('import-btn').addEventListener('click', () => {
+    document.getElementById('import-input').click();
+  });
+  document.getElementById('import-input').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      try{
+        const parsed = JSON.parse(ev.target.result);
+        // support both the new {state, images} format and the old flat format
+        const newState = parsed.state ?? parsed;
+        const newImages = parsed.images ?? {};
+        state = newState;
+        saveState(state);
+        for(const [id, dataUrl] of Object.entries(newImages)){
+          await setStoredImage(id, dataUrl);
+        }
+        location.reload();
+      }catch(err){
+        showToast('올바른 백업 파일이 아닙니다.', true);
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById('reset-btn').addEventListener('click', async () => {
+    const ok = await showConfirm('모든 이미지와 프롬프트, 수정 내용을 초기화할까요? 이 작업은 되돌릴 수 없습니다.');
+    if(ok){
+      localStorage.removeItem(STORAGE_KEY);
+      try{ await clearAllStoredImages(); }catch(err){ console.error('image clear failed', err); }
+      location.reload();
+    }
+  });
+}catch(err){ console.error('toolbar init failed', err); }
+
+// ---- Youtube link (persisted in state.meta) ----
+try{
+  if(!state.meta) state.meta = {};
+  var ytLink = document.getElementById('yt-link');
+  var ytUrlInput = document.getElementById('yt-url-input');
+  var refreshYoutubeLink = function(){
+    const url = state.meta.youtubeUrl || YOUTUBE_URL;
+    ytLink.href = url || '#';
+    ytUrlInput.value = url || '';
+  };
+  refreshYoutubeLink();
+
+  document.getElementById('yt-save-btn').addEventListener('click', () => {
+    const next = ytUrlInput.value.trim();
+    state.meta.youtubeUrl = next;
+    saveState(state);
+    refreshYoutubeLink();
+    showToast(next ? '유튜브 링크가 저장되었습니다.' : '유튜브 링크를 비웠습니다.');
+  });
+  ytUrlInput.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter') document.getElementById('yt-save-btn').click();
+  });
+}catch(err){ console.error('youtube link init failed', err); }
+
+// ---- Admin mode: applied instantly, no reload needed ----
+try{
+  var adminBtn = document.getElementById('admin-btn');
+  var adminModal = document.getElementById('admin-modal');
+  var adminPwInput = document.getElementById('admin-pw');
+  var adminError = document.getElementById('admin-error');
+
+  var applyAdminUI = function(){
+    document.body.classList.toggle('admin-mode', isAdmin);
+    adminBtn.classList.toggle('on', isAdmin);
+    adminBtn.textContent = isAdmin ? '관리자 · 편집중' : '관리자';
+    document.querySelectorAll('.chapter-title, .chapter-desc').forEach(el => {
+      el.contentEditable = isAdmin ? 'true' : 'false';
+    });
+    document.querySelectorAll('.prompt-text').forEach(el => {
+      el.readOnly = !isAdmin;
+    });
+    document.querySelectorAll('.img-slot .placeholder-label').forEach(el => {
+      el.textContent = isAdmin ? '이미지를 클릭해서 불러오기' : '이미지를 불러오려면 관리자 모드로 접속하세요';
+    });
+  };
+  applyAdminUI();
+
+  window.openAdminModal = function(){
+    adminModal.classList.add('show');
+    adminPwInput.value = '';
+    adminError.textContent = '';
+    setTimeout(() => adminPwInput.focus(), 50);
+  };
+
+  adminBtn.addEventListener('click', async () => {
+    if(isAdmin){
+      const ok = await showConfirm('관리자 모드를 종료할까요?');
+      if(ok){
+        isAdmin = false;
+        localStorage.removeItem(ADMIN_SESSION_KEY);
+        applyAdminUI();
+      }
+      return;
+    }
+    window.openAdminModal();
+  });
+
+  document.getElementById('admin-cancel').addEventListener('click', () => {
+    adminModal.classList.remove('show');
+  });
+
+  var tryAdminLogin = function(){
+    if(adminPwInput.value === ADMIN_PASSWORD){
+      isAdmin = true;
+      localStorage.setItem(ADMIN_SESSION_KEY, '1');
+      applyAdminUI();
+      adminModal.classList.remove('show');
+    }else{
+      adminError.textContent = '비밀번호가 올바르지 않습니다.';
+    }
+  };
+  document.getElementById('admin-confirm').addEventListener('click', tryAdminLogin);
+  adminPwInput.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter') tryAdminLogin();
+  });
+}catch(err){ console.error('admin init failed', err); }
+</script>
+</body>
+</html>
