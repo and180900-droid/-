@@ -322,6 +322,30 @@
     transition:opacity 0.3s ease;
   }
   .save-state.show{opacity:1;}
+
+  .prompt-head-right{
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .copy-btn{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    font-family:var(--mono);
+    font-size:10px;
+    letter-spacing:0.04em;
+    color:var(--muted);
+    background:transparent;
+    border:1px solid var(--line);
+    padding:5px 10px;
+    border-radius:20px;
+    cursor:pointer;
+    transition:all 0.2s ease;
+  }
+  .copy-btn svg{width:11px; height:11px; stroke:currentColor;}
+  .copy-btn:hover{color:var(--gold); border-color:var(--gold);}
+  .copy-btn.copied{color:var(--ink); background:var(--gold); border-color:var(--gold);}
   .prompt-text{
     width:100%;
     min-height:84px;
@@ -889,7 +913,13 @@ function renderChapter(ch, i, d){
       <div class="prompt-card">
         <div class="prompt-head">
           <span>Prompt</span>
-          <span class="save-state">저장됨</span>
+          <div class="prompt-head-right">
+            <span class="save-state">저장됨</span>
+            <button class="copy-btn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+              복사
+            </button>
+          </div>
         </div>
         <textarea class="prompt-text" placeholder="이 장에서 사용한 프롬프트를 적어두세요..." readonly>${savedPrompt}</textarea>
       </div>
@@ -931,6 +961,39 @@ function renderChapter(ch, i, d){
   const imgSlot = section.querySelector('.img-slot');
   imgSlot.addEventListener('click', (e) => {
     if(!isAdmin) e.preventDefault();
+  });
+
+  const copyBtn = section.querySelector('.copy-btn');
+  copyBtn.addEventListener('click', async () => {
+    const text = promptEl.value;
+    if(!text.trim()){
+      showToast('복사할 프롬프트가 없습니다.', true);
+      return;
+    }
+    try{
+      if(navigator.clipboard && window.isSecureContext){
+        await navigator.clipboard.writeText(text);
+      }else{
+        // fallback for non-secure contexts (e.g. plain http/file access on some browsers)
+        promptEl.removeAttribute('readonly');
+        promptEl.focus();
+        promptEl.select();
+        document.execCommand('copy');
+        promptEl.setSelectionRange(0, 0);
+        promptEl.blur();
+        if(!isAdmin) promptEl.setAttribute('readonly', 'true');
+      }
+      copyBtn.classList.add('copied');
+      const original = copyBtn.innerHTML;
+      copyBtn.innerHTML = '복사됨 ✓';
+      setTimeout(() => {
+        copyBtn.classList.remove('copied');
+        copyBtn.innerHTML = original;
+      }, 1500);
+    }catch(err){
+      console.error('copy failed', err);
+      showToast('복사에 실패했습니다.', true);
+    }
   });
 }
 
