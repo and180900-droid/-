@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -559,6 +560,15 @@
     opacity:1;
     transform:translateX(-50%) translateY(0);
   }
+
+  .loading-msg{
+    text-align:center;
+    padding:80px 0;
+    color:var(--muted);
+    font-family:var(--mono);
+    font-size:13px;
+    letter-spacing:0.08em;
+  }
 </style>
 </head>
 <body>
@@ -618,7 +628,27 @@
     <button id="reset-btn">초기화</button>
   </div>
 
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, doc, getDoc, setDoc, getDocs, collection
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ---- Firebase ----
+const firebaseConfig = {
+  apiKey: "AIzaSyDOfMTmMad2HOEDevJ77L4suecFpHf_sdM",
+  authDomain: "ebook-fc5d4.firebaseapp.com",
+  projectId: "ebook-fc5d4",
+  storageBucket: "ebook-fc5d4.firebasestorage.app",
+  messagingSenderId: "564825721795",
+  appId: "1:564825721795:web:0226bacbf3092f3d464b76",
+  measurementId: "G-8TE8Q8G37P"
+};
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+const CHAPTERS_COLLECTION = 'chapters';
+const metaRef = doc(db, 'meta', 'site');
+
 const CHAPTERS = [
   { tag:'Chapter 01', title:'주제 기획 — 무엇을 쓸 것인가', desc:'타깃 독자와 문제의식을 정의하고, 시장에서 살아남을 컨셉을 좁혀가는 단계입니다.' },
   { tag:'Chapter 02', title:'목차 설계와 원고 구조 잡기', desc:'전체 흐름을 목차로 먼저 설계하고, 각 챕터가 하나의 메시지를 갖도록 구성합니다.' },
@@ -630,12 +660,7 @@ const CHAPTERS = [
   { tag:'Chapter 08', title:'유통 플랫폼 등록 (교보/리디/부크크 등)', desc:'각 플랫폼별 정산 구조와 노출 방식의 차이를 비교해 유통 채널을 선정합니다.' },
 ];
 
-// 유튜브 링크 — 기본값 (관리자 모드에서 수정 가능, 수정한 값은 저장되어 우선 적용됩니다)
-const YOUTUBE_URL = "";
-
-const STORAGE_KEY = 'ebook_class_notes_v1';
-
-// ---- Toast & confirm helpers (avoid native alert/confirm/prompt, which some embedded browsers block) ----
+// ---- Toast & confirm helpers (avoid native alert/confirm/prompt) ----
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
 function showToast(message, isError){
@@ -664,114 +689,180 @@ confirmCancel.addEventListener('click', () => {
   confirmModal.classList.remove('show');
   if(confirmResolver) confirmResolver(false);
 });
+
+function debounce(fn, delay){
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), delay);
+  };
+}
+
+// ---- Firestore read/write helpers ----
+async function fetchAllChapterData(){
+  const data = {};
+  try{
+    const snap = await getDocs(collection(db, CHAPTERS_COLLECTION));
+    snap.forEach(d => { data[d.id] = d.data(); });
+  }catch(err){
+    console.error('fetchAllChapterData failed', err);
+    showToast('클라우드에서 불러오지 못했습니다. 네트워크와 Firestore 설정을 확인해주세요.', true);
+  }
+  return data;
+}
+async function fetchMeta(){
+  try{
+    const snap = await getDoc(metaRef);
+    return snap.exists() ? snap.data() : {};
+  }catch(err){ console.error('fetchMeta failed', err); return {}; }
+}
+async function saveChapterField(id, fields){
+  try{
+    await setDoc(doc(db, CHAPTERS_COLLECTION, id), fields, { merge:true });
+    return true;
+  }catch(err){
+    console.error('saveChapterField failed', err);
+    showToast('저장에 실패했습니다. 네트워크를 확인해주세요.', true);
+    return false;
+  }
+}
+async function saveMeta(fields){
+  try{
+    await setDoc(metaRef, fields, { merge:true });
+    return true;
+  }catch(err){
+    console.error('saveMeta failed', err);
+    showToast('저장에 실패했습니다. 네트워크를 확인해주세요.', true);
+    return false;
+  }
+}
+async function resetAllData(){
+  for(let i=1;i<=CHAPTERS.length;i++){
+    await setDoc(doc(db, CHAPTERS_COLLECTION, 'ch'+i), {});
+  }
+  await setDoc(metaRef, {});
+}
+
+// ---- Adaptive image compression so documents stay under Firestore's 1MB limit ----
+function compressImage(img){
+  let maxW = 1280;
+  let quality = 0.78;
+  const attempt = () => {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, maxW / img.width);
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return {
+      dataUrl: canvas.toDataURL('image/jpeg', quality),
+      ratio: `${canvas.width} / ${canvas.height}`
+    };
+  };
+  let result = attempt();
+  let tries = 0;
+  while(result.dataUrl.length > 700000 && tries < 6){
+    if(quality > 0.4) quality -= 0.12; else maxW = Math.round(maxW * 0.8);
+    result = attempt();
+    tries++;
+  }
+  if(result.dataUrl.length > 900000){
+    throw new Error('이미지 용량이 너무 커서 저장할 수 없습니다. 더 작은 사진을 사용해주세요.');
+  }
+  return result;
+}
+
+// ---- Admin login (device-local flag; the content itself lives in Firestore) ----
 const ADMIN_PASSWORD = '22cc66';
 const ADMIN_SESSION_KEY = 'ebook_class_admin';
 let isAdmin = localStorage.getItem(ADMIN_SESSION_KEY) === '1';
 
-function loadState(){
-  try{
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  }catch(e){ return {}; }
+const adminBtn = document.getElementById('admin-btn');
+const adminModal = document.getElementById('admin-modal');
+const adminPwInput = document.getElementById('admin-pw');
+const adminError = document.getElementById('admin-error');
+
+function applyAdminUI(){
+  document.body.classList.toggle('admin-mode', isAdmin);
+  adminBtn.classList.toggle('on', isAdmin);
+  adminBtn.textContent = isAdmin ? '관리자 · 편집중' : '관리자';
+  document.querySelectorAll('.chapter-title, .chapter-desc').forEach(el => {
+    el.contentEditable = isAdmin ? 'true' : 'false';
+  });
+  document.querySelectorAll('.prompt-text').forEach(el => {
+    el.readOnly = !isAdmin;
+  });
+  document.querySelectorAll('.img-slot .placeholder-label').forEach(el => {
+    el.textContent = isAdmin ? '이미지를 클릭해서 불러오기' : '이미지를 불러오려면 관리자 모드로 접속하세요';
+  });
 }
-function saveState(state){
-  try{
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }catch(err){
-    console.error('saveState failed', err);
-    showToast('저장 공간이 가득 차서 저장하지 못했습니다.', true);
+
+function openAdminModal(){
+  adminModal.classList.add('show');
+  adminPwInput.value = '';
+  adminError.textContent = '';
+  setTimeout(() => adminPwInput.focus(), 50);
+}
+
+adminBtn.addEventListener('click', async () => {
+  if(isAdmin){
+    const ok = await showConfirm('관리자 모드를 종료할까요?');
+    if(ok){
+      isAdmin = false;
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+      applyAdminUI();
+    }
+    return;
+  }
+  openAdminModal();
+});
+document.getElementById('admin-cancel').addEventListener('click', () => {
+  adminModal.classList.remove('show');
+});
+function tryAdminLogin(){
+  if(adminPwInput.value === ADMIN_PASSWORD){
+    isAdmin = true;
+    localStorage.setItem(ADMIN_SESSION_KEY, '1');
+    applyAdminUI();
+    adminModal.classList.remove('show');
+  }else{
+    adminError.textContent = '비밀번호가 올바르지 않습니다.';
   }
 }
-let state = loadState();
+document.getElementById('admin-confirm').addEventListener('click', tryAdminLogin);
+adminPwInput.addEventListener('keydown', (e) => { if(e.key === 'Enter') tryAdminLogin(); });
 
-// ---- Image storage via IndexedDB ----
-// localStorage has a small quota (a few MB total), so once a handful of photos
-// accumulate, further saves silently fail. Photos are stored in IndexedDB instead,
-// which has a far larger quota; only the small text state stays in localStorage.
-const IDB_NAME = 'ebook_class_images_db';
-const IDB_STORE = 'images';
-let idbPromise = null;
-function openImageDB(){
-  if(idbPromise) return idbPromise;
-  idbPromise = new Promise((resolve, reject) => {
-    if(!window.indexedDB){ reject(new Error('IndexedDB not supported')); return; }
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if(!req.result.objectStoreNames.contains(IDB_STORE)){
-        req.result.createObjectStore(IDB_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-  return idbPromise;
+// ---- Youtube link ----
+const ytLink = document.getElementById('yt-link');
+const ytUrlInput = document.getElementById('yt-url-input');
+function applyYoutubeMeta(meta){
+  const url = (meta && meta.youtubeUrl) || '';
+  ytLink.href = url || '#';
+  ytUrlInput.value = url;
 }
-async function setStoredImage(id, dataUrl){
-  const db = await openImageDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(dataUrl, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-async function getStoredImage(id){
-  const db = await openImageDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readonly');
-    const req = tx.objectStore(IDB_STORE).get(id);
-    req.onsuccess = () => resolve(req.result || null);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function deleteStoredImage(id){
-  const db = await openImageDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-async function getAllStoredImages(){
-  const db = await openImageDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readonly');
-    const store = tx.objectStore(IDB_STORE);
-    const result = {};
-    const req = store.openCursor();
-    req.onsuccess = (e) => {
-      const cursor = e.target.result;
-      if(cursor){
-        result[cursor.key] = cursor.value;
-        cursor.continue();
-      }else{
-        resolve(result);
-      }
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-async function clearAllStoredImages(){
-  const db = await openImageDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
+document.getElementById('yt-save-btn').addEventListener('click', async () => {
+  const next = ytUrlInput.value.trim();
+  const ok = await saveMeta({ youtubeUrl: next });
+  if(ok){
+    ytLink.href = next || '#';
+    showToast(next ? '유튜브 링크가 저장되었습니다.' : '유튜브 링크를 비웠습니다.');
+  }
+});
+ytUrlInput.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter') document.getElementById('yt-save-btn').click();
+});
 
+// ---- Chapter rendering ----
 const chaptersEl = document.getElementById('chapters');
 const spineEl = document.getElementById('spine');
 
-CHAPTERS.forEach((ch, i) => {
-  const id = 'ch' + (i+1);
-  const savedTitle = state[id]?.title ?? ch.title;
-  const savedDesc = state[id]?.desc ?? ch.desc;
-  const savedImg = state[id]?.img ?? null;
-  const savedRatio = state[id]?.imgRatio ?? null;
-  const savedPrompt = state[id]?.prompt ?? '';
+function renderChapter(ch, i, d){
+  const id = 'ch' + (i + 1);
+  const savedTitle = d.title ?? ch.title;
+  const savedDesc = d.desc ?? ch.desc;
+  const savedImg = d.img ?? null;
+  const savedRatio = d.imgRatio ?? null;
+  const savedPrompt = d.prompt ?? '';
 
   const section = document.createElement('section');
   section.className = 'chapter';
@@ -806,30 +897,6 @@ CHAPTERS.forEach((ch, i) => {
   `;
   chaptersEl.appendChild(section);
 
-  // Load the image asynchronously from IndexedDB (or migrate a legacy
-  // localStorage-stored image the first time this page loads after the update).
-  (async () => {
-    const slot = section.querySelector('.img-slot');
-    try{
-      if(savedImg){
-        await setStoredImage(id, savedImg);
-        if(state[id]) delete state[id].img;
-        saveState(state);
-      }else{
-        const img = await getStoredImage(id);
-        if(img){
-          const titleText = section.querySelector('.chapter-title').innerText;
-          slot.innerHTML = `<img src="${img}" alt="${titleText}">
-            <div class="overlay"><span>이미지 불러오기</span></div>
-            <input type="file" accept="image/*" class="img-input">`;
-        }
-      }
-    }catch(err){
-      console.error('image load failed for', id, err);
-    }
-  })();
-
-  // spine dot
   const dot = document.createElement('div');
   dot.className = 'spine-dot';
   dot.dataset.target = id;
@@ -839,12 +906,6 @@ CHAPTERS.forEach((ch, i) => {
   });
   spineEl.appendChild(dot);
 
-  // --- state helpers ---
-  function ensure(){
-    if(!state[id]) state[id] = {};
-    return state[id];
-  }
-
   const titleEl = section.querySelector('.chapter-title');
   const descEl = section.querySelector('.chapter-desc');
   const promptEl = section.querySelector('.prompt-text');
@@ -853,32 +914,58 @@ CHAPTERS.forEach((ch, i) => {
   function flashSaved(){
     saveIndicator.classList.add('show');
     clearTimeout(flashSaved._t);
-    flashSaved._t = setTimeout(()=> saveIndicator.classList.remove('show'), 1200);
+    flashSaved._t = setTimeout(() => saveIndicator.classList.remove('show'), 1200);
   }
 
-  titleEl.addEventListener('input', () => {
-    ensure().title = titleEl.innerText;
-    saveState(state);
-  });
-  descEl.addEventListener('input', () => {
-    ensure().desc = descEl.innerText;
-    saveState(state);
-  });
-  promptEl.addEventListener('input', () => {
-    ensure().prompt = promptEl.value;
-    saveState(state);
-    flashSaved();
-  });
+  titleEl.addEventListener('input', debounce(() => {
+    saveChapterField(id, { title: titleEl.innerText });
+  }, 600));
+  descEl.addEventListener('input', debounce(() => {
+    saveChapterField(id, { desc: descEl.innerText });
+  }, 600));
+  promptEl.addEventListener('input', debounce(async () => {
+    const ok = await saveChapterField(id, { prompt: promptEl.value });
+    if(ok) flashSaved();
+  }, 600));
 
   const imgSlot = section.querySelector('.img-slot');
   imgSlot.addEventListener('click', (e) => {
-    if(!isAdmin){
-      e.preventDefault();
-    }
+    if(!isAdmin) e.preventDefault();
   });
-});
+}
 
-// re-bind image input after replace (delegate at container level instead, simpler & robust)
+async function init(){
+  chaptersEl.innerHTML = `<div class="loading-msg">불러오는 중...</div>`;
+  const [chapterData, meta] = await Promise.all([fetchAllChapterData(), fetchMeta()]);
+  chaptersEl.innerHTML = '';
+  spineEl.innerHTML = '';
+
+  CHAPTERS.forEach((ch, i) => renderChapter(ch, i, chapterData['ch' + (i+1)] || {}));
+
+  applyYoutubeMeta(meta);
+  applyAdminUI();
+
+  // scroll spy
+  try{
+    const chapterSections = document.querySelectorAll('.chapter');
+    const dots = document.querySelectorAll('.spine-dot');
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        const dot = document.querySelector(`.spine-dot[data-target="${entry.target.id}"]`);
+        if(entry.isIntersecting){
+          entry.target.classList.add('in-view');
+          if(entry.intersectionRatio > 0.4){
+            dots.forEach(d => d.classList.remove('active'));
+            dot?.classList.add('active');
+          }
+        }
+      });
+    }, { threshold:[0.1, 0.4, 0.6] });
+    chapterSections.forEach(s => io.observe(s));
+  }catch(err){ console.error('scroll spy init failed', err); }
+}
+
+// image upload (delegated)
 chaptersEl.addEventListener('change', (e) => {
   if(!e.target.classList.contains('img-input')) return;
   if(!isAdmin){ e.target.value = ''; return; }
@@ -898,32 +985,20 @@ chaptersEl.addEventListener('change', (e) => {
     img.onerror = () => showToast('이미지를 불러오지 못했습니다.', true);
     img.onload = async () => {
       try{
-        const canvas = document.createElement('canvas');
-        const maxW = 1600;
-        const scale = Math.min(1, maxW / img.width);
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const compressed = canvas.toDataURL('image/jpeg', 0.85);
-        const ratio = `${canvas.width} / ${canvas.height}`;
-
-        await setStoredImage(id, compressed);
-
-        if(!state[id]) state[id] = {};
-        delete state[id].img; // legacy field, images now live in IndexedDB
-        state[id].imgRatio = ratio;
-        saveState(state);
-
-        slot.style.aspectRatio = ratio;
-        const titleText = section.querySelector('.chapter-title').innerText;
-        slot.innerHTML = `<img src="${compressed}" alt="${titleText}">
-          <div class="overlay"><span>이미지 불러오기</span></div>
-          <input type="file" accept="image/*" class="img-input">`;
-        showToast('이미지가 딱 맞게 저장되었습니다.');
+        showToast('이미지 저장 중...');
+        const { dataUrl, ratio } = compressImage(img);
+        const ok = await saveChapterField(id, { img: dataUrl, imgRatio: ratio });
+        if(ok){
+          slot.style.aspectRatio = ratio;
+          const titleText = section.querySelector('.chapter-title').innerText;
+          slot.innerHTML = `<img src="${dataUrl}" alt="${titleText}">
+            <div class="overlay"><span>이미지 불러오기</span></div>
+            <input type="file" accept="image/*" class="img-input">`;
+          showToast('이미지가 저장되었습니다.');
+        }
       }catch(err){
         console.error('image save failed', err);
-        showToast('이미지 저장에 실패했습니다. (' + (err && err.message ? err.message : '알 수 없는 오류') + ')', true);
+        showToast(err.message || '이미지 저장에 실패했습니다.', true);
       }
     };
     img.src = ev.target.result;
@@ -931,32 +1006,13 @@ chaptersEl.addEventListener('change', (e) => {
   reader.readAsDataURL(file);
 });
 
-// scroll spy
-try{
-  const chapterSections = document.querySelectorAll('.chapter');
-  const dots = document.querySelectorAll('.spine-dot');
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      const dot = document.querySelector(`.spine-dot[data-target="${entry.target.id}"]`);
-      if(entry.isIntersecting){
-        entry.target.classList.add('in-view');
-        if(entry.intersectionRatio > 0.4){
-          dots.forEach(d => d.classList.remove('active'));
-          dot?.classList.add('active');
-        }
-      }
-    });
-  }, { threshold:[0.1, 0.4, 0.6] });
-  chapterSections.forEach(s => io.observe(s));
-}catch(err){ console.error('scroll spy init failed', err); }
-
 // toolbar: export / import / reset
 try{
   document.getElementById('export-btn').addEventListener('click', async () => {
     try{
-      const images = await getAllStoredImages();
-      const backup = { state, images };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
+      const chapters = await fetchAllChapterData();
+      const meta = await fetchMeta();
+      const blob = new Blob([JSON.stringify({ chapters, meta }, null, 2)], {type:'application/json'});
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -980,16 +1036,15 @@ try{
     reader.onload = async (ev) => {
       try{
         const parsed = JSON.parse(ev.target.result);
-        // support both the new {state, images} format and the old flat format
-        const newState = parsed.state ?? parsed;
-        const newImages = parsed.images ?? {};
-        state = newState;
-        saveState(state);
-        for(const [id, dataUrl] of Object.entries(newImages)){
-          await setStoredImage(id, dataUrl);
+        const chapters = parsed.chapters || {};
+        const meta = parsed.meta || {};
+        for(const [cid, fields] of Object.entries(chapters)){
+          await setDoc(doc(db, CHAPTERS_COLLECTION, cid), fields);
         }
+        await setDoc(metaRef, meta);
         location.reload();
       }catch(err){
+        console.error('import failed', err);
         showToast('올바른 백업 파일이 아닙니다.', true);
       }
     };
@@ -999,99 +1054,13 @@ try{
   document.getElementById('reset-btn').addEventListener('click', async () => {
     const ok = await showConfirm('모든 이미지와 프롬프트, 수정 내용을 초기화할까요? 이 작업은 되돌릴 수 없습니다.');
     if(ok){
-      localStorage.removeItem(STORAGE_KEY);
-      try{ await clearAllStoredImages(); }catch(err){ console.error('image clear failed', err); }
+      await resetAllData();
       location.reload();
     }
   });
 }catch(err){ console.error('toolbar init failed', err); }
 
-// ---- Youtube link (persisted in state.meta) ----
-try{
-  if(!state.meta) state.meta = {};
-  var ytLink = document.getElementById('yt-link');
-  var ytUrlInput = document.getElementById('yt-url-input');
-  var refreshYoutubeLink = function(){
-    const url = state.meta.youtubeUrl || YOUTUBE_URL;
-    ytLink.href = url || '#';
-    ytUrlInput.value = url || '';
-  };
-  refreshYoutubeLink();
-
-  document.getElementById('yt-save-btn').addEventListener('click', () => {
-    const next = ytUrlInput.value.trim();
-    state.meta.youtubeUrl = next;
-    saveState(state);
-    refreshYoutubeLink();
-    showToast(next ? '유튜브 링크가 저장되었습니다.' : '유튜브 링크를 비웠습니다.');
-  });
-  ytUrlInput.addEventListener('keydown', (e) => {
-    if(e.key === 'Enter') document.getElementById('yt-save-btn').click();
-  });
-}catch(err){ console.error('youtube link init failed', err); }
-
-// ---- Admin mode: applied instantly, no reload needed ----
-try{
-  var adminBtn = document.getElementById('admin-btn');
-  var adminModal = document.getElementById('admin-modal');
-  var adminPwInput = document.getElementById('admin-pw');
-  var adminError = document.getElementById('admin-error');
-
-  var applyAdminUI = function(){
-    document.body.classList.toggle('admin-mode', isAdmin);
-    adminBtn.classList.toggle('on', isAdmin);
-    adminBtn.textContent = isAdmin ? '관리자 · 편집중' : '관리자';
-    document.querySelectorAll('.chapter-title, .chapter-desc').forEach(el => {
-      el.contentEditable = isAdmin ? 'true' : 'false';
-    });
-    document.querySelectorAll('.prompt-text').forEach(el => {
-      el.readOnly = !isAdmin;
-    });
-    document.querySelectorAll('.img-slot .placeholder-label').forEach(el => {
-      el.textContent = isAdmin ? '이미지를 클릭해서 불러오기' : '이미지를 불러오려면 관리자 모드로 접속하세요';
-    });
-  };
-  applyAdminUI();
-
-  window.openAdminModal = function(){
-    adminModal.classList.add('show');
-    adminPwInput.value = '';
-    adminError.textContent = '';
-    setTimeout(() => adminPwInput.focus(), 50);
-  };
-
-  adminBtn.addEventListener('click', async () => {
-    if(isAdmin){
-      const ok = await showConfirm('관리자 모드를 종료할까요?');
-      if(ok){
-        isAdmin = false;
-        localStorage.removeItem(ADMIN_SESSION_KEY);
-        applyAdminUI();
-      }
-      return;
-    }
-    window.openAdminModal();
-  });
-
-  document.getElementById('admin-cancel').addEventListener('click', () => {
-    adminModal.classList.remove('show');
-  });
-
-  var tryAdminLogin = function(){
-    if(adminPwInput.value === ADMIN_PASSWORD){
-      isAdmin = true;
-      localStorage.setItem(ADMIN_SESSION_KEY, '1');
-      applyAdminUI();
-      adminModal.classList.remove('show');
-    }else{
-      adminError.textContent = '비밀번호가 올바르지 않습니다.';
-    }
-  };
-  document.getElementById('admin-confirm').addEventListener('click', tryAdminLogin);
-  adminPwInput.addEventListener('keydown', (e) => {
-    if(e.key === 'Enter') tryAdminLogin();
-  });
-}catch(err){ console.error('admin init failed', err); }
+init();
 </script>
 </body>
 </html>
